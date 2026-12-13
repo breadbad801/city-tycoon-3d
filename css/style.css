@@ -218,3 +218,10 @@ button { touch-action: manipulation; }
   .room-code { font-size: 38px; }
   .trade-grid { grid-template-columns: 1fr; }
 }
+
+.dlg { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(5, 3, 20, .6); }
+.dlg > div { width: min(380px, 100%); padding: 20px; text-align: center; animation: popIn .3s cubic-bezier(.2, 1.6, .4, 1); }
+.dlg h3 { margin: 0 0 14px; }
+.dlg input { width: 100%; margin-bottom: 14px; }
+.hint { font-size: 13px; color: #d6ccff; margin: 0; }
+.hint a { color: var(--cyan); word-break: break-all; }

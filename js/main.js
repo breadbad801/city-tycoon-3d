@@ -64,6 +64,20 @@ function floatAt(pid, text, cls) {
 }
 const P = (id, g = S.view || S.game) => g?.players.find(p => p.id === id);
 
+// Eigene Dialoge statt prompt()/confirm() (funktionieren überall, auch eingebettet)
+function dialog(text, { input = false, value = '', ok = 'OK', cancel = 'Abbrechen' } = {}) {
+  return new Promise(res => {
+    const d = document.createElement('div'); d.className = 'dlg';
+    d.innerHTML = `<div class="glass"><h3>${esc(text)}</h3>${input ? `<input maxlength="200" value="${esc(value)}">` : ''}<div class="modal-buttons"><button class="btn pink" data-ok>${esc(ok)}</button>${cancel ? `<button class="btn ghost" data-no>${esc(cancel)}</button>` : ''}</div></div>`;
+    document.body.appendChild(d);
+    const inp = d.querySelector('input'); if (inp) { inp.focus(); inp.select(); }
+    const done = (v) => { d.remove(); res(v); };
+    d.querySelector('[data-ok]').onclick = () => done(input ? inp.value : true);
+    d.querySelector('[data-no]')?.addEventListener('click', () => done(input ? null : false));
+    inp?.addEventListener('keydown', e => { if (e.key === 'Enter') done(inp.value); });
+  });
+}
+
 // ---------- Menü ----------
 function setupMenu() {
   $('#nameInput').value = S.me.name;
@@ -90,6 +104,9 @@ function setupMenu() {
     readName(); sfx.click(); joinGame(code);
   };
   $('#codeInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('#btnJoin').click(); });
+  if (!window.RTCPeerConnection || !window.Peer || window.self !== window.top) {
+    $('#onlineHint').classList.remove('hidden');
+  }
   const save = loadSave();
   if (save) { $('#btnResume').classList.remove('hidden'); $('#btnResume').textContent = `↩️ Letztes Spiel fortsetzen (${save.mode === 'host' ? 'Online ' + save.code : 'Lokal'}, Runde ${save.game.round})`; }
   $('#btnResume').onclick = () => { readName(); resumeGame(save); };
@@ -470,7 +487,7 @@ function addLobbyPlayer(isBot, name) {
   sfx.pop(); pushState([]);
 }
 $('#btnAddBot').onclick = () => addLobbyPlayer(true);
-$('#btnAddLocal').onclick = () => { const n = prompt('Name des Mitspielers:'); if (n && n.trim()) addLobbyPlayer(false, n.trim().slice(0, 16)); };
+$('#btnAddLocal').onclick = async () => { const n = await dialog('🧑 Name des Mitspielers', { input: true, ok: 'Hinzufügen' }); if (n && n.trim()) addLobbyPlayer(false, n.trim().slice(0, 16)); };
 ['#setMoney', '#setRounds', '#setPot'].forEach(id => $(id).onchange = () => {
   S.game.settings.startMoney = +$('#setMoney').value; S.game.settings.maxRounds = +$('#setRounds').value; S.game.settings.pot = $('#setPot').checked;
 });
@@ -482,12 +499,12 @@ $('#btnStart').onclick = () => {
 };
 $('#btnCopy').onclick = () => {
   const url = location.origin + location.pathname + '?room=' + S.code;
-  navigator.clipboard?.writeText(url).then(() => toast('🔗 Link kopiert! Schick ihn deinen Freunden.'), () => prompt('Link kopieren:', url));
+  navigator.clipboard?.writeText(url).then(() => toast('🔗 Link kopiert! Schick ihn deinen Freunden.'), () => dialog('🔗 Einladungslink', { input: true, value: url, ok: 'OK', cancel: null }));
   sfx.coin();
 };
 $('#btnLeaveLobby').onclick = () => quit(true);
-function quit(force) {
-  if (!force && !confirm('Spiel wirklich verlassen?')) return;
+async function quit(force) {
+  if (!force && !(await dialog('🚪 Spiel wirklich verlassen?', { ok: 'Verlassen' }))) return;
   S.net?.destroy?.();
   sessionStorage.removeItem('ct_room');
   location.href = location.pathname;
@@ -551,7 +568,7 @@ function renderActions(g) {
   if (debtor) {
     const d = document.createElement('div'); d.className = 'glass'; d.style.padding = '10px 14px'; d.style.fontWeight = '800';
     d.innerHTML = `💀 <span style="color:${debtor.color}">${esc(debtor.name)}</span>: ${fmt(debtor.money)} – verkaufe Tower / nimm Hypotheken auf!`;
-    box.append(d, btn('🏙️ Besitz', 'cyan', () => openSide()), btn('💀 Bankrott', 'red', () => { if (confirm('Wirklich Bankrott erklären? Du bist dann raus!')) act({ type: 'bankrupt' }, debtor.id); }));
+    box.append(d, btn('🏙️ Besitz', 'cyan', () => openSide()), btn('💀 Bankrott', 'red', async () => { if (await dialog('💀 Wirklich Bankrott erklären? Du bist dann raus!', { ok: 'Bankrott' })) act({ type: 'bankrupt' }, debtor.id); }));
     return;
   }
   if (!isMine(cp.id)) return;
