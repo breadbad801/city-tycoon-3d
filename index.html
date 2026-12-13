@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="City Tycoon">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <title>City Tycoon 3D – Multiplayer Städte-Brettspiel</title>
+  <meta name="description" content="Kaufe echte Städte, baue Wolkenkratzer und zocke deine Freunde ab – 3D-Brettspiel im Browser mit Online-Multiplayer.">
+  <meta name="theme-color" content="#0a0820">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏙️</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Inter:wght@400;600;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">{ "imports": { "three": "./lib/three.module.min.js" } }</script>
+  <script src="lib/peerjs.min.js"></script>
+</head>
+<body>
+  <div id="world"></div>
+  <div id="fx"></div>
+
+  <!-- STARTMENÜ -->
+  <section id="menu" class="screen">
+    <div class="menu-card glass">
+      <h1 class="logo"><span>CITY</span><span>TYCOON</span><small>3D</small></h1>
+      <p class="tagline">Kauf die Welt. Bau Wolkenkratzer. Zock deine Freunde ab. 💸</p>
+      <label class="lbl">Dein Name</label>
+      <input id="nameInput" maxlength="16" placeholder="z. B. Geldhai99" autocomplete="off">
+      <label class="lbl">Deine Figur</label>
+      <div id="tokenPick" class="picker"></div>
+      <label class="lbl">Deine Farbe</label>
+      <div id="colorPick" class="picker colors"></div>
+      <div class="menu-buttons">
+        <button id="btnHost" class="btn big pink">🌍 Online-Spiel erstellen</button>
+        <div class="join-row">
+          <input id="codeInput" maxlength="5" placeholder="CODE" autocomplete="off">
+          <button id="btnJoin" class="btn big cyan">🚀 Beitreten</button>
+        </div>
+        <button id="btnLocal" class="btn yellow">🤖 Lokal / gegen Bots spielen</button>
+        <button id="btnResume" class="btn ghost hidden">↩️ Letztes Spiel fortsetzen</button>
+      </div>
+      <button id="btnHelp" class="link">📖 Spielregeln</button>
+    </div>
+  </section>
+
+  <!-- LOBBY -->
+  <section id="lobby" class="screen hidden">
+    <div class="menu-card glass wide">
+      <h2 id="lobbyTitle">Lobby</h2>
+      <div id="roomBox" class="room-box">
+        <div>Raumcode</div>
+        <div id="roomCode" class="room-code">-----</div>
+        <button id="btnCopy" class="btn small cyan">🔗 Einladungslink kopieren</button>
+        <div id="netStatus" class="net-status">Verbinde…</div>
+      </div>
+      <div id="lobbyPlayers" class="lobby-players"></div>
+      <div id="hostControls">
+        <div class="row">
+          <button id="btnAddBot" class="btn small">🤖 Bot hinzufügen</button>
+          <button id="btnAddLocal" class="btn small">🧑 Spieler am Gerät hinzufügen</button>
+        </div>
+        <div class="settings">
+          <label>Startgeld <select id="setMoney"><option>1000</option><option selected>1500</option><option>2000</option><option>3000</option></select></label>
+          <label>Rundenlimit <select id="setRounds"><option value="0" selected>Unbegrenzt</option><option>10</option><option>20</option><option>30</option></select></label>
+          <label><input type="checkbox" id="setPot" checked> Jackpot-Topf in der Chill-Lounge</label>
+        </div>
+        <button id="btnStart" class="btn big pink">🎲 SPIEL STARTEN</button>
+      </div>
+      <p id="waitHost" class="hidden">⏳ Warte, bis der Host das Spiel startet…</p>
+      <button id="btnLeaveLobby" class="link">← Zurück</button>
+    </div>
+  </section>
+
+  <!-- SPIEL-HUD -->
+  <section id="hud" class="hidden">
+    <div id="topbar" class="glass">
+      <div id="roundInfo">Runde 1</div>
+      <div id="potInfo" title="Jackpot-Topf">🎰 0 €</div>
+      <div id="codeInfo"></div>
+      <div class="spacer"></div>
+      <button class="icon" id="btnCam" title="Kamera folgt">🎥</button>
+      <button class="icon" id="btnQuality" title="Grafik">✨</button>
+      <button class="icon" id="btnMusic" title="Musik">🎵</button>
+      <button class="icon" id="btnSound" title="Ton">🔊</button>
+      <button class="icon" id="btnHelp2" title="Regeln">❓</button>
+      <button class="icon" id="btnQuit" title="Verlassen">🚪</button>
+    </div>
+    <div id="players"></div>
+    <div id="turnBanner" class="glass"></div>
+    <div id="actions"></div>
+    <div id="emotes" class="glass"></div>
+    <button id="sideToggle" class="btn small">🏙️ Meine Städte</button>
+    <aside id="side" class="glass">
+      <div class="tabs">
+        <button data-tab="props" class="active">🏙️ Besitz</button>
+        <button data-tab="log">📜 Verlauf</button>
+        <button data-tab="chat">💬 Chat</button>
+      </div>
+      <div id="tab-props" class="tab"></div>
+      <div id="tab-log" class="tab hidden"></div>
+      <div id="tab-chat" class="tab hidden">
+        <div id="chatLog"></div>
+        <form id="chatForm"><input id="chatInput" maxlength="120" placeholder="Nachricht…" autocomplete="off"><button class="btn small">➤</button></form>
+      </div>
+    </aside>
+  </section>
+
+  <div id="modal" class="hidden"><div id="modalBox" class="glass"></div></div>
+  <div id="toast"></div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
