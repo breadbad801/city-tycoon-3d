@@ -572,6 +572,9 @@ export class World {
         this.scene.add(g); this.tokens.set(p.id, tk = g);
       }
       tk.userData.idx = idx;
+      // viele Spieler -> kleinere Figuren
+      const sc = players.length <= 8 ? 1 : Math.max(0.5, Math.sqrt(8 / players.length));
+      tk.scale.setScalar(sc);
       if (updateCages) tk.userData.cage.visible = !!p.inJail;
       tk.visible = !p.bankrupt;
     });
@@ -579,13 +582,21 @@ export class World {
     for (const [id, tk] of this.tokens) if (!players.find(p => p.id === id)) { this.scene.remove(tk); this.tokens.delete(id); }
     this.players = players;
   }
+  // Figuren auf einem Feld in einem Raster verteilen (klappt auch mit sehr vielen Spielern)
   slotPos(tile, idx, players = this.players || []) {
+    const ti = tileInfo(tile);
     const c = this.tileCenter(tile);
-    const n = Math.max(1, players.length);
-    const ang = (idx / n) * Math.PI * 2 + 0.6;
-    const r = n === 1 ? 0 : (tileInfo(tile).corner ? 0.45 : 0.28);
-    c.x += Math.cos(ang) * r; c.z += Math.sin(ang) * r * (tileInfo(tile).corner ? 1 : 1.4);
-    if (tile === JAIL_INDEX && players[idx]?.inJail) { c.x -= 0.25; c.z -= 0.25; }
+    const here = [];
+    players.forEach((p, i) => { if (i === idx || (!p.bankrupt && p.pos === tile)) here.push(i); });
+    const k = Math.max(0, here.indexOf(idx)), m = here.length;
+    if (m > 1) {
+      const W = ti.corner ? 1.15 : 0.62, D = ti.corner ? 1.15 : 1.25;
+      const cols = Math.ceil(Math.sqrt(m * W / D)), rows = Math.ceil(m / cols);
+      const u = cols === 1 ? 0 : ((k % cols) / (cols - 1) - 0.5) * W;
+      const v = rows === 1 ? 0 : (Math.floor(k / cols) / (rows - 1) - 0.5) * D;
+      c.add(new THREE.Vector3(u, 0, v).applyAxisAngle(new THREE.Vector3(0, 1, 0), -ti.rot));
+    }
+    if (tile === JAIL_INDEX && players[idx]?.inJail) { c.x -= 0.2; c.z -= 0.2; }
     return c;
   }
   snapTokens(players) {
@@ -732,6 +743,7 @@ export class World {
     for (const [id, tk] of this.tokens) {
       const m = tk.userData.mesh;
       m.rotation.y += dt * (id === this.activePid ? 1.6 : 0.4);
+      tk.userData.label.visible = this.tokens.size <= 8 || id === this.activePid;
       m.position.y = id === this.activePid ? 0.08 + Math.sin(t * 3) * 0.06 : 0;
       const fl = m.getObjectByName('flame'); if (fl) fl.scale.y = 0.7 + Math.random() * 0.6;
     }

@@ -15,6 +15,24 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 const DEBUG = new URLSearchParams(location.search).has('debug');
 const EMOTES = ['😂', '🔥', '🤑', '💸', '😭', '😡', '🎉', '👀'];
 
+const MAX_PLAYERS = 100; // praktisch unbegrenzt (Schutz gegen Spam)
+
+// Figur + Farbe wählen; nach den 8 Grundfarben werden neue Farben erzeugt
+function hslHex(h, s, l) {
+  s /= 100; l /= 100;
+  const f = (n) => { const k = (n + h / 30) % 12; const c = l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)); return Math.round(c * 255).toString(16).padStart(2, '0'); };
+  return '#' + f(0) + f(8) + f(4);
+}
+function pickLook(g, wantT, wantC) {
+  const count = (key, v) => g.players.filter(p => p[key] === v).length;
+  const usedC = new Set(g.players.map(p => p.color));
+  const token = wantT && TOKENS.some(t => t.id === wantT) && !count('token', wantT) ? wantT
+    : [...TOKENS].sort((a, b) => count('token', a.id) - count('token', b.id))[0].id;
+  let color = wantC && COLORS.includes(wantC) && !usedC.has(wantC) ? wantC : COLORS.find(c => !usedC.has(c));
+  for (let i = g.players.length; !color; i++) { const c = hslHex((i * 137.5) % 360, 90, 55 + (i % 3) * 8); if (!usedC.has(c)) color = c; }
+  return { token, color };
+}
+
 // ---------- Profil ----------
 function loadProfile() {
   let p = {};
@@ -139,16 +157,15 @@ function resumeGame(save) {
   if (S.mode === 'host') startHostNet();
   pushState([{ t: 'resume' }]);
 }
-let hostRetries = 0;
 function startHostNet() {
-  setNetStatus('Verbinde mit Multiplayer-Server…');
+  setNetStatus('Verbinde mit Multiplayer-Servern…');
   S.net = new HostNet(S.code, {
-    onOpen: () => { hostRetries = 0; setNetStatus('🟢 Online! Teile den Code oder Link mit deinen Freunden.'); },
-    onError: (e) => {
-      console.warn(e);
-      if (e.type === 'unavailable-id' && hostRetries++ < 6) { setNetStatus('Code noch belegt, neuer Versuch…'); S.net.destroy(); setTimeout(startHostNet, 2500); return; }
-      if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') setNetStatus('🔴 Keine Verbindung zum Multiplayer-Server. Internet prüfen!');
+    onOpen: () => sfx.coin(),
+    onStatus: ({ p2p, relay }) => {
+      if (!p2p && !relay) setNetStatus('🔴 Keine Verbindung zu den Multiplayer-Servern. Internet prüfen!');
+      else setNetStatus(`🟢 Online! Freunde können von überall beitreten (Direkt ${p2p ? '✅' : '❌'} · Relay ${relay ? '✅' : '❌'})`);
     },
+    onError: (e) => { console.warn(e); setNetStatus('🔴 Keine Verbindung zum Internet / Multiplayer-Server.'); },
     onMessage: hostMessage,
     onLeave: (cid) => {
       const pid = S.conns.get(cid); S.conns.delete(cid);
@@ -167,13 +184,13 @@ function hostMessage(cid, m) {
     const pid = 'c_' + String(m.clientId || cid).replace(/[^a-z0-9]/gi, '').slice(0, 20);
     let p = P(pid, g);
     if (!p) {
-      if (g.phase !== 'lobby') return S.net.send(cid, { type: 'error', msg: 'Das Spiel läuft bereits 😢', fatal: true });
-      if (g.players.length >= 8) return S.net.send(cid, { type: 'error', msg: 'Die Lobby ist voll (max. 8).', fatal: true });
-      const usedT = new Set(g.players.map(x => x.token)), usedC = new Set(g.players.map(x => x.color));
-      const token = !usedT.has(m.token) && TOKENS.some(t => t.id === m.token) ? m.token : (TOKENS.find(t => !usedT.has(t.id)) || TOKENS[0]).id;
-      const color = !usedC.has(m.color) && COLORS.includes(m.color) ? m.color : (COLORS.find(c => !usedC.has(c)) || COLORS[0]);
+      if (g.phase === 'over') return S.net.send(cid, { type: 'error', msg: 'Das Spiel ist schon vorbei 😢', fatal: true });
+      if (g.players.length >= MAX_PLAYERS) return S.net.send(cid, { type: 'error', msg: `Der Raum ist voll (${MAX_PLAYERS} Spieler).`, fatal: true });
+      const { token, color } = pickLook(g, m.token, m.color);
       p = addPlayer(g, { id: pid, name: String(m.name || 'Gast').slice(0, 16), token, color });
+      if (!p) return;
       sfx.pop();
+      if (g.phase === 'playing') { toast(`🟢 ${p.name} steigt ins laufende Spiel ein!`); }
     }
     p.connected = true; S.disc.delete(pid);
     S.conns.set(cid, pid);
@@ -247,7 +264,7 @@ function joinGame(code) {
 function connectClient() {
   S.net?.destroy?.();
   S.net = new ClientNet(S.code, {
-    onOpen: () => { reconnectTries = 0; S.net.send({ type: 'hello', clientId: S.me.clientId, name: S.me.name, token: S.me.token, color: S.me.color }); },
+    onOpen: (mode) => { reconnectTries = 0; S.via = mode === 'relay' ? 'Relay' : 'Direkt'; S.net.send({ type: 'hello', clientId: S.me.clientId, name: S.me.name, token: S.me.token, color: S.me.color }); },
     onError: (e) => {
       console.warn(e);
       if (e.type === 'peer-unavailable') { if (S.view) return retryClient(); sessionStorage.removeItem('ct_room'); setNetStatus('🔴 Raum ' + S.code + ' nicht gefunden. Code richtig?'); toast('Raum nicht gefunden 🤔'); }
@@ -264,7 +281,7 @@ function retryClient() {
 }
 function clientMessage(m) {
   if (!m || typeof m !== 'object') return;
-  if (m.type === 'welcome') { S.myPid = m.pid; sessionStorage.setItem('ct_room', m.code); setNetStatus('🟢 Verbunden mit Raum ' + m.code); sfx.coin(); }
+  if (m.type === 'welcome') { S.myPid = m.pid; sessionStorage.setItem('ct_room', m.code); setNetStatus('🟢 Verbunden mit Raum ' + m.code + ' (' + (S.via || 'Direkt') + ')'); sfx.coin(); }
   else if (m.type === 'state') enqueue(m.game, m.events || []);
   else if (m.type === 'error') { toast('⛔ ' + m.msg); sfx.fail(); S.pendingAct = false; renderHUD(); if (m.fatal) { sessionStorage.removeItem('ct_room'); S.net.destroy(); setNetStatus('🔴 ' + m.msg); } }
   else if (m.type === 'chat') onChat(m);
@@ -478,9 +495,8 @@ function renderLobby() {
 }
 function addLobbyPlayer(isBot, name) {
   const g = S.game;
-  if (g.players.length >= 8) { toast('Maximal 8 Spieler'); return; }
-  const usedT = new Set(g.players.map(x => x.token)), usedC = new Set(g.players.map(x => x.color));
-  const token = (TOKENS.find(t => !usedT.has(t.id)) || TOKENS[0]).id, color = COLORS.find(c => !usedC.has(c)) || COLORS[0];
+  if (g.players.length >= MAX_PLAYERS) { toast(`Maximal ${MAX_PLAYERS} Spieler`); return; }
+  const { token, color } = pickLook(g);
   const usedN = new Set(g.players.map(x => x.name));
   if (isBot) name = BOT_NAMES.find(n => !usedN.has(n)) || 'Bot ' + g.players.length;
   addPlayer(g, { id: (isBot ? 'b_' : 'l_') + Math.random().toString(36).slice(2, 8), name, color, token, isBot });
@@ -528,6 +544,7 @@ function renderHUD() {
 }
 function renderPlayers(g) {
   const box = $('#players');
+  box.classList.toggle('many', g.players.length > 6);
   const cp = curPlayer(g);
   box.innerHTML = g.players.map(p => {
     const owned = g.props.map((pr, i) => pr && pr.owner === p.id ? i : -1).filter(i => i >= 0);
@@ -812,7 +829,7 @@ function showRules() {
     <h3>🚔 Knast</h3>Raus mit Pasch, 50 € Kaution oder Freikarte. Nach 3 Versuchen zahlst du automatisch.
     <h3>🏦 Pleite?</h3>Verkaufe Tower (halber Preis) oder nimm Hypotheken auf. Reicht das nicht: Bankrott – dein Besitz geht an den Gläubiger.
     <h3>🤝 Handeln</h3>In deinem Zug kannst du Städte, Geld und Freikarten mit anderen tauschen.
-    <h3>🌍 Online</h3>"Online-Spiel erstellen" → Code/Link an Freunde schicken → sie geben den Code ein. Verlierst du die Verbindung, einfach wieder beitreten – deine Figur wartet (nach 20 s übernimmt der Autopilot).
+    <h3>🌍 Online</h3>"Online-Spiel erstellen" → Code/Link an Freunde schicken → sie geben den Code ein. Das klappt über jedes Internet (WLAN, Handynetz …) und mit beliebig vielen Spielern – man kann sogar mitten im Spiel einsteigen. Verlierst du die Verbindung, einfach wieder beitreten – deine Figur wartet (nach 20 s übernimmt der Autopilot).
     <h3>🖱️ Steuerung</h3>Ziehen = Kamera drehen, Scrollen/Pinch = Zoom, Rechtsklick = Verschieben, Feld anklicken = Infos.
   </div><div class="modal-buttons" style="margin-top:14px"><button class="btn pink" id="rOk">Los geht's!</button></div>`, 'rules', true);
   $('#rOk').onclick = closeModal;

@@ -7,7 +7,7 @@ Läuft auf **PC, Handy und iPad** direkt im Browser, ohne Installation.
 ## ✨ Features
 
 - 🎲 Komplettes 3D-Spielbrett (Three.js) mit Neon-Skyline, fliegenden Flugzeugen, Glow-Effekten und 3D-Würfeln
-- 🌍 **Online-Multiplayer** für bis zu 8 Spieler: Raum erstellen, Code oder Link teilen, fertig (Peer-to-Peer über WebRTC, kein eigener Server nötig)
+- 🌍 **Online-Multiplayer** mit beliebig vielen Spielern (bis 100), auch über verschiedene Internetverbindungen (WLAN, Handynetz …): Raum erstellen, Code oder Link teilen, fertig. Einsteigen geht sogar mitten im Spiel.
 - 🤖 Bots mit eigener KI (kaufen, bauen, handeln, machen dir Angebote)
 - 🏢 Wolkenkratzer wachsen in 3D hoch, Mega-Tower mit Feuerwerk
 - 💸 Konfetti, Münzregen, Jackpot-Topf, Screen-Shake, Sounds und Musik (alles live synthetisiert)
@@ -41,13 +41,18 @@ Dann <http://localhost:8080> öffnen.
 | `js/board.js` | Spielfelder, Städte, Karten |
 | `js/game.js` | Spielregeln (läuft beim Host) |
 | `js/bot.js` | Bot-KI |
-| `js/net.js` | Multiplayer (PeerJS/WebRTC) |
+| `js/net.js` | Multiplayer (WebRTC + MQTT-Relay) |
 | `js/scene.js` | 3D-Welt (Three.js) |
 | `js/audio.js` | Sounds & Musik (WebAudio) |
 | `js/main.js` | Menü, Lobby, HUD, Animationen |
 
-Der Host-Browser verwaltet den Spielstand; alle anderen schicken nur ihre Aktionen. Für den Verbindungsaufbau wird der kostenlose öffentliche PeerJS-Server genutzt. In sehr strengen Netzwerken (z. B. manche Firmen-/Schul-WLANs) kann die direkte Verbindung blockiert sein – dann hilft meist mobiles Internet.
+Der Host-Browser verwaltet den Spielstand; alle anderen schicken nur ihre Aktionen. Verbunden wird auf zwei Wegen:
+
+1. **Direkt** per WebRTC (PeerJS mit öffentlichem Server, STUN und TURN)
+2. **Relay** über öffentliche MQTT-Server (HiveMQ, EMQX, Mosquitto) per WebSocket – springt automatisch ein, wenn die direkte Verbindung im Handynetz oder in strengen WLANs blockiert ist
+
+Zum Testen kann man einen Weg erzwingen: `?transport=relay` oder `?transport=p2p`.
 
 Eigener PeerJS-Server (optional): `?peerhost=mein.server.de&peerport=443` an die URL hängen.
 
-Bibliotheken liegen in `lib/` (Three.js r170, PeerJS 1.5.4, beide MIT-Lizenz).
+Bibliotheken liegen in `lib/` (Three.js r170, PeerJS 1.5.4, MQTT.js 5.10.1).

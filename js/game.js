@@ -17,9 +17,11 @@ export function createGame(settings = {}) {
 }
 
 export function addPlayer(g, { id, name, color, token, isBot = false }) {
-  if (g.phase !== 'lobby' || g.players.length >= 8) return null;
-  const p = { id, name: (name || 'Spieler').slice(0, 16), color, token, isBot, money: 0, pos: 0, inJail: false, jailTurns: 0, jailCards: 0, bankrupt: false, creditor: null, connected: true };
+  if (g.phase === 'over' || g.players.length >= 100) return null;
+  const late = g.phase === 'playing';
+  const p = { id, name: (name || 'Spieler').slice(0, 16), color, token, isBot, money: late ? g.settings.startMoney : 0, pos: 0, inJail: false, jailTurns: 0, jailCards: 0, bankrupt: false, creditor: null, connected: true };
   g.players.push(p);
+  if (late) log(g, `🟢 ${p.name} steigt ins Spiel ein!`);
   return p;
 }
 
